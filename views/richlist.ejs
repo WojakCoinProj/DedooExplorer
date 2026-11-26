@@ -66,13 +66,17 @@
                                 </td>
                             </tr>
                         <% } else { %>
-                            <% holders.forEach(function(holder) { %>
+                            <% const labels = typeof addressLabels !== 'undefined' ? addressLabels : {}; %>
+                        <% holders.forEach(function(holder) { %>
                                 <tr class="clickable-row" onclick="window.location.href='/address/<%= holder.address %>'">
                                     <td>
                                         <span class="rank-badge rank-<%= holder.position <= 3 ? holder.position : '' %>"><%= holder.position %></span>
                                     </td>
                                     <td>
                                         <span class="hash-value" title="<%= holder.address %>">
+                                            <% if (labels[holder.address]) { %>
+                                                <span class="address-label-badge"><i class="fas fa-tag"></i> <%= labels[holder.address] %></span>
+                                            <% } %>
                                             <a href="/address/<%= holder.address %>"><%= formatHash(holder.address, 24) %></a>
                                             <button class="copy-btn" onclick="event.stopPropagation(); copyToClipboard('<%= holder.address %>')" title="Copy">
                                                 <i class="fas fa-copy"></i>
@@ -100,6 +104,19 @@
                 <a href="/holders"><i class="fas fa-users"></i> View all holders</a>
             </div>
         </div>
+
+        <!-- Label your address CTA -->
+        <div class="content-card label-cta-card">
+            <div class="card-header">
+                <h2><i class="fas fa-tag"></i> Label Your Address</h2>
+            </div>
+            <div class="label-cta-body">
+                <p>Own an address on this list? Prove it by signing a message with your <strong>WojakCore</strong> wallet and attach a public label.</p>
+                <button class="btn btn-primary" onclick="openLabelModal()"><i class="fas fa-pen-fancy"></i> Label My Address</button>
+            </div>
+        </div>
     </div>
+
+    <%- include('partials/label-modal') %>
 
 <%- include('partials/footer') %>

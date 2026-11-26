@@ -17,11 +17,21 @@
                     <i class="fas fa-wallet"></i>
                 </div>
                 <div class="address-info">
+                    <% if (typeof addressLabel !== 'undefined' && addressLabel) { %>
+                        <div class="address-label-display">
+                            <span class="address-label-badge address-label-lg"><i class="fas fa-tag"></i> <%= addressLabel %></span>
+                        </div>
+                    <% } %>
                     <div class="address-full">
                         <%= address %>
                             <button class="copy-btn" onclick="copyToClipboard('<%= address %>')" title="Copy">
                                 <i class="fas fa-copy"></i>
                             </button>
+                    </div>
+                    <div class="address-label-actions">
+                        <button class="btn btn-sm btn-outline" onclick="openLabelModal('<%= address %>')">
+                            <i class="fas fa-tag"></i> <%= (typeof addressLabel !== 'undefined' && addressLabel) ? 'Update Label' : 'Label This Address' %>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -519,6 +529,7 @@
         // Initialize
         document.addEventListener('DOMContentLoaded', setupInfiniteScroll);
 
+
         // ============ INLINE TX DETAIL EXPAND ============
 
         let expandedTxId = null;
@@ -667,5 +678,7 @@
             return html;
         }
     </script>
+
+    <%- include('partials/label-modal') %>
 
     <%- include('partials/footer') %>

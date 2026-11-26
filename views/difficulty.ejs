@@ -14,7 +14,7 @@
                     <i class="fas fa-mountain stat-icon"></i>
                 </div>
                 <div class="stat-value">
-                    <%= difficultyHistory.length > 0 ? formatDifficulty(difficultyHistory[difficultyHistory.length - 1].difficulty) : '--' %>
+                    <%= (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? formatDifficulty(currentDifficulty) : (difficultyHistory.length > 0 ? formatDifficulty(difficultyHistory[difficultyHistory.length - 1].difficulty) : '--') %>
                 </div>
             </div>
             <div class="stat-card">

@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const axios = require('axios');
 const path = require('path');
+const fs = require('fs');
 const pkg = require('./package.json');
 
 const app = express();
@@ -39,6 +40,9 @@ const ELECTRS_API = config.electrsApi;
 // View engine setup
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// JSON body parsing (for label submission)
+app.use(express.json());
 
 // Static files
 app.use(express.static(path.join(__dirname, 'public')));
@@ -83,6 +87,7 @@ app.get('/richlist', async (req, res) => {
             totalSupply,
             limit: holders.length,
             indexerError,
+            addressLabels: app.locals.addressLabels || {},
             page: 'richlist'
         });
     } catch (err) {
@@ -181,7 +186,7 @@ app.locals.formatRate = formatRate;
 // API proxy helper
 const apiCall = async (endpoint) => {
     try {
-        const response = await axios.get(`${ELECTRS_API}${endpoint}`, { timeout: 10000 });
+        const response = await axios.get(`${ELECTRS_API}${endpoint}`, { timeout: 30000 });
         return response.data;
     } catch (error) {
         console.error(`API Error for ${endpoint}:`, error.message);
@@ -192,7 +197,7 @@ const apiCall = async (endpoint) => {
 // Indexer API helper (holders, etc.)
 const indexerApiCall = async (endpoint) => {
     try {
-        const response = await axios.get(`${config.indexerApi}${endpoint}`, { timeout: 10000 });
+        const response = await axios.get(`${config.indexerApi}${endpoint}`, { timeout: 30000 });
         return response.data;
     } catch (error) {
         console.error(`Indexer API Error for ${endpoint}:`, error.message);
@@ -222,8 +227,8 @@ const rpcCall = async (method, params = []) => {
 };
 
 // Get hashrate: prefer RPC networkhashps, fallback to block-based estimate
-const getHashrate = async (blocks) => {
-    const miningInfo = await rpcCall('getmininginfo');
+const getHashrate = async (blocks, miningInfo) => {
+    if (miningInfo === undefined) miningInfo = await rpcCall('getmininginfo');
     if (miningInfo != null && Number.isFinite(miningInfo.networkhashps) && miningInfo.networkhashps > 0) {
         return miningInfo.networkhashps;
     }
@@ -232,10 +237,21 @@ const getHashrate = async (blocks) => {
         ? Math.round((blocks[0].timestamp - blocks[blocks.length - 1].timestamp) / (blocks.length - 1))
         : config.blockTime;
     const avgBlockTime = blockTimeSec > 0 ? blockTimeSec : config.blockTime;
-    const latestDifficulty = blocks[0]?.difficulty || 0;
+    const latestDifficulty = await getDifficulty(blocks, miningInfo);
     return latestDifficulty > 0 && avgBlockTime > 0
         ? (latestDifficulty * Math.pow(2, 32)) / avgBlockTime
         : 0;
+};
+
+// Get difficulty: prefer authoritative daemon RPC (getmininginfo), fallback to latest block.
+// With per-block retargeting (DGW), the daemon is the source of truth for the chain tip's
+// difficulty; electrs block data is only used when RPC is unavailable.
+const getDifficulty = async (blocks, miningInfo) => {
+    if (miningInfo === undefined) miningInfo = await rpcCall('getmininginfo');
+    if (miningInfo != null && Number.isFinite(miningInfo.difficulty) && miningInfo.difficulty > 0) {
+        return miningInfo.difficulty;
+    }
+    return blocks?.[0]?.difficulty || 0;
 };
 
 // ============ PAGES ============
@@ -262,10 +278,12 @@ app.get('/', async (req, res) => {
             ? Math.round((blocks[0].timestamp - blocks[blocks.length - 1].timestamp) / (blocks.length - 1))
             : config.blockTime;
         const avgBlockTime = blockTimeSec > 0 ? blockTimeSec : config.blockTime;
-        const latestDifficulty = blocks[0]?.difficulty || 0;
 
-        // Hashrate: prefer RPC networkhashps (accurate), fallback to block-based estimate
-        const hashrate = await getHashrate(blocks);
+        // Difficulty + hashrate: prefer authoritative daemon RPC (single getmininginfo call),
+        // fallback to recent block data when RPC is unavailable.
+        const miningInfo = await rpcCall('getmininginfo');
+        const latestDifficulty = await getDifficulty(blocks, miningInfo);
+        const hashrate = await getHashrate(blocks, miningInfo);
 
         res.render('index', {
             title: 'Dashboard',
@@ -441,10 +459,18 @@ app.get('/mempool', async (req, res) => {
 app.get('/tx/:txid', async (req, res) => {
     try {
         const { txid } = req.params;
-        const [tx, rawHex] = await Promise.all([
+        const [tx, rawHex, tipHeightRaw] = await Promise.all([
             apiCall(`/tx/${txid}`),
-            axios.get(`${ELECTRS_API}/tx/${txid}/hex`, { timeout: 5000 }).then(r => r.data).catch(() => null)
+            axios.get(`${ELECTRS_API}/tx/${txid}/hex`, { timeout: 5000 }).then(r => r.data).catch(() => null),
+            apiCall('/blocks/tip/height').catch(() => null)
         ]);
+        const tipHeight = tipHeightRaw != null ? Number(tipHeightRaw) : null;
+        let confirmations = null;
+        if (tx.status && tx.status.confirmed && tx.status.block_height != null && tipHeight != null && !Number.isNaN(tipHeight)) {
+            confirmations = tipHeight - Number(tx.status.block_height) + 1;
+        } else if (!tx.status || !tx.status.confirmed) {
+            confirmations = 0;
+        }
 
         // Calculate totals
         let totalInput = 0, totalOutput = 0;
@@ -475,6 +501,7 @@ app.get('/tx/:txid', async (req, res) => {
             vsize,
             feeRateSatPerVb,
             locktimeInterpretation,
+            confirmations,
             page: 'transactions'
         });
     } catch (error) {
@@ -518,10 +545,12 @@ app.get('/address/:address', async (req, res) => {
         const confirmedBalance = (chainStats.funded_txo_sum || 0) - (chainStats.spent_txo_sum || 0);
         const pendingBalance = (mempoolStats.funded_txo_sum || 0) - (mempoolStats.spent_txo_sum || 0);
 
+        const addrLabel = (app.locals.addressLabels || {})[address] || null;
         res.render('address', {
             title: `Address ${formatHash(address)}`,
             address,
             addressInfo,
+            addressLabel: addrLabel,
             transactions,
             utxos,
             totalUtxos,
@@ -550,89 +579,6 @@ app.get('/nodes', async (req, res) => {
         });
     } catch (error) {
         res.render('error', { title: 'Error', message: 'Failed to load node info', error: error.message, page: 'error' });
-    }
-});
-
-// Chain Tips / Forks page
-app.get('/chain-tips', async (req, res) => {
-    try {
-        const chainTips = await rpcCall('getchaintips');
-        const tipHeight = await apiCall('/blocks/tip/height');
-        
-        res.render('chain-tips', {
-            title: 'Chain Tips',
-            chainTips: chainTips || [],
-            tipHeight,
-            page: 'chain-tips'
-        });
-    } catch (error) {
-        res.render('error', { title: 'Error', message: 'Failed to load chain tips', error: error.message, page: 'error' });
-    }
-});
-
-// Reorg History page
-app.get('/reorgs', async (req, res) => {
-    try {
-        const chainTips = await rpcCall('getchaintips');
-        const tipHeight = await apiCall('/blocks/tip/height');
-        const blocks = await apiCall('/blocks');
-        
-        // Analyze chain tips to identify potential reorgs
-        const reorgs = [];
-        if (chainTips && Array.isArray(chainTips)) {
-            chainTips.forEach(tip => {
-                if (tip.status === 'valid-fork' || tip.status === 'valid-headers') {
-                    reorgs.push({
-                        height: tip.height,
-                        hash: tip.hash,
-                        branchlen: tip.branchlen || 0,
-                        status: tip.status,
-                        forkHeight: tip.height - (tip.branchlen || 0)
-                    });
-                }
-            });
-        }
-        
-        res.render('reorgs', {
-            title: 'Reorg History',
-            reorgs: reorgs.sort((a, b) => b.height - a.height),
-            tipHeight,
-            page: 'reorgs'
-        });
-    } catch (error) {
-        res.render('error', { title: 'Error', message: 'Failed to load reorg history', error: error.message, page: 'error' });
-    }
-});
-
-// Orphaned Blocks page
-app.get('/orphans', async (req, res) => {
-    try {
-        const chainTips = await rpcCall('getchaintips');
-        const tipHeight = await apiCall('/blocks/tip/height');
-        
-        // Find orphaned blocks (valid-fork, valid-headers that aren't active)
-        const orphans = [];
-        if (chainTips && Array.isArray(chainTips)) {
-            chainTips.forEach(tip => {
-                if (tip.status === 'valid-fork' || tip.status === 'valid-headers') {
-                    orphans.push({
-                        height: tip.height,
-                        hash: tip.hash,
-                        branchlen: tip.branchlen || 0,
-                        status: tip.status
-                    });
-                }
-            });
-        }
-        
-        res.render('orphans', {
-            title: 'Orphaned Blocks',
-            orphans: orphans.sort((a, b) => b.height - a.height),
-            tipHeight,
-            page: 'orphans'
-        });
-    } catch (error) {
-        res.render('error', { title: 'Error', message: 'Failed to load orphaned blocks', error: error.message, page: 'error' });
     }
 });
 
@@ -736,10 +682,17 @@ app.get('/difficulty', async (req, res) => {
         }
         
         difficultyHistory.reverse(); // Oldest first
-        
+
+        // Current difficulty: authoritative daemon RPC, fallback to newest sampled block
+        const newestSampled = difficultyHistory.length > 0
+            ? difficultyHistory[difficultyHistory.length - 1].difficulty
+            : 0;
+        const currentDifficulty = await getDifficulty([{ difficulty: newestSampled }]);
+
         res.render('difficulty', {
             title: 'Difficulty History',
             difficultyHistory,
+            currentDifficulty,
             tipHeight: currentHeight,
             page: 'difficulty'
         });
@@ -781,6 +734,7 @@ app.get('/holders', async (req, res) => {
             limit: holdersData.limit || limit,
             total: holdersData.total || 0,
             totalPages: holdersData.total_pages || 1,
+            addressLabels: app.locals.addressLabels || {},
             page: 'holders'
         });
     } catch (error) {
@@ -801,10 +755,12 @@ app.get('/statistics', async (req, res) => {
             ? Math.round((blocks[0].timestamp - blocks[blocks.length - 1].timestamp) / (blocks.length - 1))
             : config.blockTime;
         const avgBlockTime = blockTimeSec > 0 ? blockTimeSec : config.blockTime;
-        const latestDifficulty = blocks[0]?.difficulty || 0;
 
-        // Hashrate: prefer RPC networkhashps (accurate), fallback to block-based estimate
-        const hashrate = await getHashrate(blocks);
+        // Difficulty + hashrate: prefer authoritative daemon RPC (single getmininginfo call),
+        // fallback to recent block data when RPC is unavailable.
+        const miningInfo = await rpcCall('getmininginfo');
+        const latestDifficulty = await getDifficulty(blocks, miningInfo);
+        const hashrate = await getHashrate(blocks, miningInfo);
 
         // Get daily tx counts (simplified - from recent blocks)
         const dailyStats = blocks.map(b => ({
@@ -1178,6 +1134,60 @@ app.get('/search', async (req, res) => {
     });
 });
 
+// ============ ADDRESS LABELS (sign-to-label) ============
+
+const LABELS_FILE = path.join(__dirname, 'data', 'address-labels.json');
+const LABEL_MESSAGE_PREFIX = 'DedooExplorer-label:';
+const MAX_LABEL_LENGTH = 32;
+
+function readLabels() {
+    try {
+        return JSON.parse(fs.readFileSync(LABELS_FILE, 'utf8'));
+    } catch {
+        return {};
+    }
+}
+
+function writeLabels(labels) {
+    fs.writeFileSync(LABELS_FILE, JSON.stringify(labels, null, 2), 'utf8');
+}
+
+app.locals.addressLabels = readLabels();
+
+app.get('/api/address-labels', (req, res) => {
+    res.json(app.locals.addressLabels);
+});
+
+app.post('/api/label-address', async (req, res) => {
+    const { address, label, signature } = req.body || {};
+    if (!address || !label || !signature) {
+        return res.status(400).json({ error: 'Missing address, label, or signature.' });
+    }
+    const trimmed = label.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_LABEL_LENGTH) {
+        return res.status(400).json({ error: `Label must be 1–${MAX_LABEL_LENGTH} characters.` });
+    }
+    if (!/^[a-zA-Z0-9 _\-\.]+$/.test(trimmed)) {
+        return res.status(400).json({ error: 'Label may only contain letters, numbers, spaces, hyphens, underscores, and dots.' });
+    }
+
+    const message = `${LABEL_MESSAGE_PREFIX}${trimmed}`;
+    const verified = await rpcCall('verifymessage', [address, signature, message]);
+    if (verified !== true) {
+        return res.status(403).json({
+            error: 'Signature verification failed. Make sure you signed the exact message with your WojakCore wallet.',
+            expected_message: message
+        });
+    }
+
+    const labels = readLabels();
+    labels[address] = trimmed;
+    writeLabels(labels);
+    app.locals.addressLabels = labels;
+
+    res.json({ ok: true, address, label: trimmed });
+});
+
 // ============ API PROXY ============
 
 app.get('/api/*', async (req, res) => {
@@ -1202,7 +1212,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
-    console.log(`🚀 ${config.explorerName} running at http://localhost:${PORT}`);
+app.listen(PORT, '127.0.0.1', () => {
+    console.log(`🚀 ${config.explorerName} running at http://127.0.0.1:${PORT}`);
     console.log(`📡 Connected to electrs at ${ELECTRS_API}`);
 });

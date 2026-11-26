@@ -19,8 +19,11 @@
                 Confirmed in block <a href="/block/<%= tx.status.block_hash %>">
                     <%= formatNumber(tx.status.block_height) %>
                 </a>
+                <% if (typeof confirmations === 'number') { %>
+                    · <%= formatNumber(confirmations) %> confirmation<%= confirmations === 1 ? '' : 's' %>
+                <% } %>
                 <% } else { %>
-                    Pending confirmation
+                    Pending confirmation<% if (confirmations === 0) { %> (0 confirmations)<% } %>
                     <% } %>
         </div>
 
@@ -51,11 +54,27 @@
                         </span>
                     </div>
 
+                    <% if (typeof confirmations === 'number') { %>
+                    <div class="detail-item">
+                        <span class="detail-label">Confirmations</span>
+                        <span class="detail-value highlight">
+                            <%= formatNumber(confirmations) %>
+                        </span>
+                    </div>
+                    <% } %>
+
                     <div class="detail-item">
                         <span class="detail-label">Block Time</span>
                         <span class="detail-value">
                             <%= formatDate(tx.status.block_time) %> <span class="text-muted">(<%=
                                         formatTimeAgo(tx.status.block_time) %>)</span>
+                        </span>
+                    </div>
+                    <% } else if (typeof confirmations === 'number') { %>
+                    <div class="detail-item">
+                        <span class="detail-label">Confirmations</span>
+                        <span class="detail-value">
+                            <%= formatNumber(confirmations) %>
                         </span>
                     </div>
                     <% } %>

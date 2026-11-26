@@ -1,0 +1,187 @@
+<!-- Label Address Modal -->
+<div class="label-modal-overlay" id="labelModalOverlay" onclick="closeLabelModal(event)">
+    <div class="label-modal" onclick="event.stopPropagation()">
+        <div class="label-modal-header">
+            <h3><i class="fas fa-tag"></i> Label Your Address</h3>
+            <button class="label-modal-close" onclick="closeLabelModal()"><i class="fas fa-times"></i></button>
+        </div>
+
+        <div class="label-modal-body">
+            <!-- Step 1: Enter details -->
+            <div class="label-step" id="labelStep1">
+                <div class="label-instructions">
+                    <p><strong>How it works:</strong></p>
+                    <ol>
+                        <li>Enter your <%= config.coinTicker %> address and the label you want.</li>
+                        <li>We'll generate a message for you to sign.</li>
+                        <li>Open <strong>WojakCore</strong> → <em>File → Sign Message</em>, paste the message, and sign.</li>
+                        <li>Paste the signature here to verify ownership.</li>
+                    </ol>
+                </div>
+
+                <div class="label-form-group">
+                    <label for="labelAddress"><i class="fas fa-wallet"></i> Your Address</label>
+                    <input type="text" id="labelAddress" placeholder="Enter your <%= config.coinTicker %> address" autocomplete="off" spellcheck="false">
+                </div>
+
+                <div class="label-form-group">
+                    <label for="labelText"><i class="fas fa-pen"></i> Label (max 32 characters)</label>
+                    <input type="text" id="labelText" placeholder="e.g. MyPool, DonationWallet, Dev Fund" maxlength="32" autocomplete="off">
+                </div>
+
+                <button class="btn btn-primary btn-block" onclick="generateSignMessage()">
+                    <i class="fas fa-arrow-right"></i> Generate Message to Sign
+                </button>
+            </div>
+
+            <!-- Step 2: Sign and submit -->
+            <div class="label-step" id="labelStep2" style="display:none;">
+                <div class="label-instructions">
+                    <p>Open <strong>WojakCore</strong> → <em>File → Sign Message</em>.</p>
+                    <p>Paste the address and the message below, then sign it.</p>
+                </div>
+
+                <div class="label-form-group">
+                    <label>Address</label>
+                    <div class="label-readonly-field" id="labelStep2Address"></div>
+                </div>
+
+                <div class="label-form-group">
+                    <label>Message to Sign</label>
+                    <div class="label-readonly-field label-message-field" id="labelStep2Message"></div>
+                    <button class="btn btn-sm btn-outline" onclick="copyMessage()" style="margin-top:6px;">
+                        <i class="fas fa-copy"></i> Copy Message
+                    </button>
+                </div>
+
+                <div class="label-form-group">
+                    <label for="labelSignature"><i class="fas fa-key"></i> Paste Signature</label>
+                    <textarea id="labelSignature" rows="3" placeholder="Paste the signature from WojakCore here" spellcheck="false"></textarea>
+                </div>
+
+                <div class="label-btn-row">
+                    <button class="btn btn-outline" onclick="backToStep1()"><i class="fas fa-arrow-left"></i> Back</button>
+                    <button class="btn btn-primary" id="labelSubmitBtn" onclick="submitLabel()">
+                        <i class="fas fa-check"></i> Verify &amp; Save Label
+                    </button>
+                </div>
+            </div>
+
+            <!-- Result -->
+            <div class="label-step" id="labelStepResult" style="display:none;">
+                <div class="label-result" id="labelResultContent"></div>
+                <button class="btn btn-primary btn-block" onclick="closeLabelModal()" style="margin-top:16px;">Done</button>
+            </div>
+
+            <!-- Error -->
+            <div class="label-error" id="labelError" style="display:none;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const LABEL_PREFIX = 'DedooExplorer-label:';
+let labelAddr = '';
+let labelText = '';
+
+function openLabelModal(prefillAddress) {
+    document.getElementById('labelModalOverlay').classList.add('active');
+    document.getElementById('labelStep1').style.display = '';
+    document.getElementById('labelStep2').style.display = 'none';
+    document.getElementById('labelStepResult').style.display = 'none';
+    document.getElementById('labelError').style.display = 'none';
+    if (prefillAddress) {
+        document.getElementById('labelAddress').value = prefillAddress;
+    }
+}
+
+function closeLabelModal(e) {
+    if (e && e.target !== document.getElementById('labelModalOverlay')) return;
+    document.getElementById('labelModalOverlay').classList.remove('active');
+}
+
+function generateSignMessage() {
+    const addr = document.getElementById('labelAddress').value.trim();
+    const text = document.getElementById('labelText').value.trim();
+    const errEl = document.getElementById('labelError');
+
+    if (!addr) { showLabelError('Please enter your address.'); return; }
+    if (!text) { showLabelError('Please enter a label.'); return; }
+    if (text.length > 32) { showLabelError('Label must be 32 characters or less.'); return; }
+    if (!/^[a-zA-Z0-9 _\-\.]+$/.test(text)) { showLabelError('Label may only contain letters, numbers, spaces, hyphens, underscores, and dots.'); return; }
+
+    labelAddr = addr;
+    labelText = text;
+    const message = LABEL_PREFIX + text;
+
+    document.getElementById('labelStep2Address').textContent = addr;
+    document.getElementById('labelStep2Message').textContent = message;
+    document.getElementById('labelStep1').style.display = 'none';
+    document.getElementById('labelStep2').style.display = '';
+    errEl.style.display = 'none';
+}
+
+function backToStep1() {
+    document.getElementById('labelStep1').style.display = '';
+    document.getElementById('labelStep2').style.display = 'none';
+    document.getElementById('labelError').style.display = 'none';
+}
+
+function copyMessage() {
+    const msg = document.getElementById('labelStep2Message').textContent;
+    navigator.clipboard.writeText(msg).then(() => {
+        const btn = event.currentTarget;
+        btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+        setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> Copy Message'; }, 2000);
+    });
+}
+
+async function submitLabel() {
+    const sig = document.getElementById('labelSignature').value.trim();
+    if (!sig) { showLabelError('Please paste the signature.'); return; }
+
+    const btn = document.getElementById('labelSubmitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+    document.getElementById('labelError').style.display = 'none';
+
+    try {
+        const res = await fetch('/api/label-address', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ address: labelAddr, label: labelText, signature: sig })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showLabelError(data.error || 'Verification failed.');
+            if (data.expected_message) {
+                showLabelError(data.error + '<br><br><strong>Expected message:</strong><br><code>' + data.expected_message + '</code>');
+            }
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-check"></i> Verify &amp; Save Label';
+            return;
+        }
+
+        document.getElementById('labelStep2').style.display = 'none';
+        document.getElementById('labelStepResult').style.display = '';
+        document.getElementById('labelResultContent').innerHTML =
+            '<div class="label-success">' +
+            '<i class="fas fa-check-circle"></i>' +
+            '<h4>Label saved!</h4>' +
+            '<p>Address <strong>' + data.address.substring(0, 12) + '...</strong> is now labeled as <span class="address-label-badge"><i class="fas fa-tag"></i> ' + data.label + '</span></p>' +
+            '<p class="text-muted">Reload the page to see it on the list.</p>' +
+            '</div>';
+    } catch (err) {
+        showLabelError('Network error. Please try again.');
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-check"></i> Verify &amp; Save Label';
+}
+
+function showLabelError(msg) {
+    const el = document.getElementById('labelError');
+    el.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ' + msg;
+    el.style.display = '';
+}
+</script>

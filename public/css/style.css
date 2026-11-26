@@ -2459,3 +2459,239 @@ a:hover {
 [data-theme="light"] .hash-row {
     border-bottom-color: rgba(0, 0, 0, 0.05);
 }
+
+/* ============ ADDRESS LABELS ============ */
+
+.address-label-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--primary-glow);
+    color: var(--primary-light);
+    border: 1px solid var(--primary-dark);
+    margin-right: 6px;
+    white-space: nowrap;
+}
+.address-label-badge i { font-size: 0.65rem; }
+
+.address-label-lg {
+    font-size: 0.9rem;
+    padding: 4px 12px;
+}
+
+.address-label-display {
+    margin-bottom: 6px;
+}
+
+.address-label-actions {
+    margin-top: 8px;
+}
+
+/* Label CTA card */
+.label-cta-card {
+    margin-top: 24px;
+}
+.label-cta-body {
+    padding: 20px;
+    text-align: center;
+}
+.label-cta-body p {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    font-size: 0.95rem;
+}
+
+/* ============ LABEL MODAL ============ */
+
+.label-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    justify-content: center;
+    align-items: center;
+}
+.label-modal-overlay.active {
+    display: flex;
+}
+
+.label-modal {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    width: 95%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.label-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-color);
+}
+.label-modal-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text-primary);
+}
+.label-modal-close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 4px;
+}
+.label-modal-close:hover { color: var(--text-primary); }
+
+.label-modal-body {
+    padding: 20px;
+}
+
+.label-instructions {
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+}
+.label-instructions p { margin: 0 0 8px 0; }
+.label-instructions ol {
+    margin: 0;
+    padding-left: 20px;
+}
+.label-instructions li { margin-bottom: 4px; }
+
+.label-form-group {
+    margin-bottom: 14px;
+}
+.label-form-group label {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+.label-form-group input,
+.label-form-group textarea {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    font-family: 'Roboto Mono', monospace;
+    box-sizing: border-box;
+}
+.label-form-group input:focus,
+.label-form-group textarea:focus {
+    border-color: var(--primary);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--primary-glow);
+}
+
+.label-readonly-field {
+    padding: 10px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-family: 'Roboto Mono', monospace;
+    word-break: break-all;
+    user-select: all;
+}
+
+.label-message-field {
+    color: var(--primary-light);
+    font-weight: 600;
+}
+
+.label-btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+}
+.label-btn-row .btn { flex: 1; }
+
+.btn-block { width: 100%; }
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 0.82rem;
+}
+.btn-outline {
+    background: transparent;
+    border: 1px solid var(--border-light);
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    transition: all 0.2s;
+}
+.btn-outline:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.label-error {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: rgba(255, 59, 48, 0.1);
+    border: 1px solid rgba(255, 59, 48, 0.3);
+    border-radius: 6px;
+    color: var(--error);
+    font-size: 0.85rem;
+}
+.label-error code {
+    display: block;
+    margin-top: 4px;
+    word-break: break-all;
+    color: var(--text-primary);
+    font-size: 0.8rem;
+}
+
+.label-success {
+    text-align: center;
+    padding: 20px 0;
+}
+.label-success i {
+    font-size: 3rem;
+    color: var(--success);
+    margin-bottom: 12px;
+}
+.label-success h4 {
+    margin: 8px 0;
+    color: var(--text-primary);
+}
+.label-success p {
+    color: var(--text-secondary);
+    margin: 4px 0;
+}
+
+/* Light theme overrides */
+[data-theme="light"] .label-modal {
+    background: #fff;
+    border-color: #ddd;
+}
+[data-theme="light"] .label-modal-header {
+    border-color: #eee;
+}
+[data-theme="light"] .address-label-badge {
+    background: rgba(245, 166, 35, 0.15);
+    color: var(--primary-dark);
+}
